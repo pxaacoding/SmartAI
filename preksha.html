@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>AI Waste Classifier 🌱</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@latest"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@latest"></script>
+
+<style>
+body {
+    font-family: 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #1e293b, #0f172a);
+    color: white;
+    text-align: center;
+}
+
+h1 {
+    color: #22c55e;
+}
+
+button {
+    padding: 12px 20px;
+    margin: 10px;
+    border: none;
+    border-radius: 10px;
+    background: #22c55e;
+    color: black;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+#webcam-container, #image-preview {
+    margin-top: 20px;
+}
+
+canvas, img {
+    border-radius: 15px;
+    box-shadow: 0 0 20px rgba(0,0,0,0.5);
+}
+
+.result-box {
+    margin-top: 20px;
+    padding: 20px;
+    border-radius: 15px;
+    background: #334155;
+    font-size: 20px;
+}
+
+.green { color: #22c55e; }
+.blue { color: #38bdf8; }
+.brown { color: #f59e0b; }
+</style>
+</head>
+
+<body>
+
+<h1>♻️ AI Waste Classifier</h1>
+
+<button onclick="init()">Start Camera</button>
+<button onclick="stopCamera()">Stop</button>
+
+<br>
+
+<input type="file" accept="image/*" onchange="loadImage(event)">
+
+<div id="webcam-container"></div>
+<div id="image-preview"></div>
+
+<div class="result-box" id="result">
+Waiting for input...
+</div>
+
+<script>
+const URL = "https://teachablemachine.withgoogle.com/models/B5B6A_T667/";
+
+let model, webcam, maxPredictions;
+
+// Load model
+async function init() {
+    const modelURL = URL + "model.json";
+    const metadataURL = URL + "metadata.json";
+
+    model = await tmImage.load(modelURL, metadataURL);
+    maxPredictions = model.getTotalClasses();
+
+    webcam = new tmImage.Webcam(300, 300, true);
+    await webcam.setup();
+    await webcam.play();
+
+    document.getElementById("webcam-container").innerHTML = "";
+    document.getElementById("webcam-container").appendChild(webcam.canvas);
+
+    window.requestAnimationFrame(loop);
+}
+
+function stopCamera(){
+    if(webcam){
+        webcam.stop();
+    }
+}
+
+// Loop camera
+async function loop() {
+    webcam.update();
+    await predict(webcam.canvas);
+    window.requestAnimationFrame(loop);
+}
+
+// Upload image
+function loadImage(event) {
+    const img = document.createElement("img");
+    img.src = URL.createObjectURL(event.target.files[0]);
+    img.width = 300;
+
+    document.getElementById("image-preview").innerHTML = "";
+    document.getElementById("image-preview").appendChild(img);
+
+    img.onload = async () => {
+        await predict(img);
+    };
+}
+
+// Prediction logic
+async function predict(input) {
+    const prediction = await model.predict(input);
+
+    let highest = prediction[0];
+
+    for (let i = 1; i < prediction.length; i++) {
+        if (prediction[i].probability > highest.probability) {
+            highest = prediction[i];
+        }
+    }
+
+    let wasteType = highest.className;
+    let confidence = (highest.probability * 100).toFixed(2);
+
+    let bin = "";
+    let color = "";
+
+    if (wasteType.toLowerCase().includes("plastic")) {
+        bin = "Blue Bin ♻️";
+        color = "blue";
+    } else if (wasteType.toLowerCase().includes("paper")) {
+        bin = "Blue Bin 📄";
+        color = "blue";
+    } else if (wasteType.toLowerCase().includes("organic")) {
+        bin = "Green Bin 🌱";
+        color = "green";
+    } else {
+        bin = "Compost / Other";
+        color = "brown";
+    }
+
+    document.getElementById("result").innerHTML =
+        `Detected: <b>${wasteType}</b><br>
+         Confidence: ${confidence}%<br>
+         👉 <span class="${color}">${bin}</span>`;
+
+    // 🔊 Voice output
+    speak(bin);
+}
+
+// Voice feature
+function speak(text) {
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = "en-US";
+    window.speechSynthesis.speak(speech);
+}
+</script>
+
+</body>
+</html>
